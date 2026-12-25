@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AnimeVerse — Discover, Track &amp; Explore Anime</title>
+  <meta
+    name="description"
+    content="AnimeVerse is a fast, editorial anime discovery and tracking web app featuring live AniList trending titles, day-by-day airing schedules, powerful search filters, trailers, and a personal watchlist."
+  />
+  <meta name="theme-color" content="#0c0d0f" />
+  <meta property="og:title" content="AnimeVerse — Discover, Track & Explore Anime" />
+  <meta
+    property="og:description"
+    content="Explore trending anime, real-time weekly airing schedules, trailers, recommendations, and manage your personal watchlist."
+  />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="./assets/hero-fallback.jpg" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/main.css" />
+  <link rel="stylesheet" href="./css/components.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- Top Navigation -->
+  <header class="site-header" id="site-header">
+    <div class="header-inner container">
+      <a href="#home" class="brand" id="brand-logo" aria-label="AnimeVerse Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
+            <rect width="32" height="32" rx="8" fill="#181a1f"/>
+            <path d="M8 23.5L14.4 8.5H17.6L24 23.5H20.4L19 20.1H13L11.6 23.5H8ZM14.1 17.2H17.9L16 12.3L14.1 17.2Z" fill="#F4F2EE"/>
+            <circle cx="24.5" cy="8.5" r="2.6" fill="#E8482F"/>
+          </svg>
+        </span>
+        <span class="brand-text">Anime<span class="brand-accent">Verse</span></span>
+      </a>
+
+      <nav class="primary-nav" aria-label="Primary navigation">
+        <a href="#home" class="nav-link active" data-nav="home" id="nav-home">Home</a>
+        <a href="#explore" class="nav-link" data-nav="explore" id="nav-explore">Explore</a>
+        <a href="#schedule" class="nav-link" data-nav="schedule" id="nav-schedule">Schedule</a>
+        <a href="#watchlist" class="nav-link" data-nav="watchlist" id="nav-watchlist">
+          Watchlist
+          <span class="nav-count" id="watchlist-count" hidden>0</span>
+        </a>
+      </nav>
+
+      <div class="header-actions">
+        <form class="header-search" id="header-search-form" role="search">
+          <label class="sr-only" for="header-search-input">Search anime</label>
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+          </span>
+          <input
+            type="search"
+            id="header-search-input"
+            placeholder="Search anime..."
+            autocomplete="off"
+            aria-label="Search anime titles"
+          />
+          <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        </form>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="open-settings-btn"
+          aria-label="API and server settings"
+          title="API &amp; Server Settings"
+        >
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51.99z"></path>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn mobile-menu-btn"
+          id="mobile-menu-btn"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+          aria-controls="mobile-nav-drawer"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M4 7h16"></path>
+            <path d="M4 12h16"></path>
+            <path d="M4 17h16"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-nav-drawer" id="mobile-nav-drawer" hidden>
+      <div class="container mobile-nav-inner">
+        <a href="#home" class="mobile-nav-link" data-nav="home">Home</a>
+        <a href="#explore" class="mobile-nav-link" data-nav="explore">Explore Catalog</a>
+        <a href="#schedule" class="mobile-nav-link" data-nav="schedule">Weekly Schedule</a>
+        <a href="#watchlist" class="mobile-nav-link" data-nav="watchlist">My Watchlist</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Live status / fallback banner -->
+  <div class="status-banner" id="status-banner" role="status" hidden>
+    <div class="container status-banner-inner">
+      <span id="status-banner-text"></span>
+      <button type="button" class="text-action-btn" id="status-retry-btn">Retry Live API</button>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main id="main-content">
+    <!-- HOME VIEW -->
+    <div class="view active" id="view-home" data-view="home">
+      <!-- Spotlight Hero -->
+      <section class="hero" id="hero-section" aria-label="Featured anime spotlight">
+        <div class="hero-track" id="hero-track">
+          <div class="hero-skeleton">
+            <img src="./assets/hero-fallback.jpg" alt="" class="hero-bg-img" aria-hidden="true" />
+            <div class="hero-scrim"></div>
+            <div class="container hero-content">
+              <p class="hero-eyebrow">Loading Spotlight</p>
+              <h1 class="hero-title">AnimeVerse</h1>
+              <p class="hero-synopsis">Curating trending series, seasonal premieres, and live airing schedules from AniList.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-controls container" id="hero-controls" hidden>
+          <div class="hero-dots" id="hero-dots" role="tablist" aria-label="Spotlight slides"></div>
+          <div class="hero-arrows">
+            <button type="button" class="hero-arrow-btn" id="hero-prev-btn" aria-label="Previous spotlight">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <button type="button" class="hero-arrow-btn" id="hero-next-btn" aria-label="Next spotlight">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Trending Section -->
+      <section class="section container" aria-labelledby="heading-trending">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title" id="heading-trending">Trending Now</h2>
+            <p class="section-subtitle">What the anime community is watching this week</p>
+          </div>
+          <a href="#explore?sort=TRENDING_DESC" class="section-link" id="see-all-trending">
+            View all
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          </a>
+        </div>
+        <div class="anime-grid" id="home-trending-grid"></div>
+      </section>
+
+      <!-- Home Weekly Schedule Preview -->
+      <section class="section container" aria-labelledby="heading-schedule-preview">
+        <div class="section-header section-header-wrap">
+          <div>
+            <h2 class="section-title" id="heading-schedule-preview">Airing Schedule</h2>
+            <p class="section-subtitle" id="schedule-timezone-label">Live simulcast release times in your local timezone</p>
+          </div>
+          <div class="day-tabs" id="home-schedule-tabs" role="tablist" aria-label="Airing days"></div>
+        </div>
+        <div class="schedule-grid" id="home-schedule-grid"></div>
+      </section>
+
+      <!-- Popular This Season -->
+      <section class="section container" aria-labelledby="heading-seasonal">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title" id="heading-seasonal">Popular This Season</h2>
+            <p class="section-subtitle" id="seasonal-subtitle">Standout simulcasts and premieres</p>
+          </div>
+          <a href="#explore?sort=POPULARITY_DESC&amp;status=RELEASING" class="section-link" id="see-all-seasonal">
+            View all
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          </a>
+        </div>
+        <div class="anime-grid" id="home-seasonal-grid"></div>
+      </section>
+
+      <!-- Top Rated Classics -->
+      <section class="section container" aria-labelledby="heading-top-rated">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title" id="heading-top-rated">Highest Rated of All Time</h2>
+            <p class="section-subtitle">Acclaimed series and films rated by viewers worldwide</p>
+          </div>
+          <a href="#explore?sort=SCORE_DESC" class="section-link" id="see-all-top">
+            View all
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          </a>
+        </div>
+        <div class="anime-grid" id="home-top-grid"></div>
+      </section>
+    </div>
+
+    <!-- EXPLORE VIEW -->
+    <div class="view" id="view-explore" data-view="explore" hidden>
+      <section class="section container page-top-section">
+        <div class="page-intro">
+          <h1 class="page-title">Explore Catalog</h1>
+          <p class="page-subtitle">Filter thousands of anime series, films, and OVAs by genre, format, release status, or rating.</p>
+        </div>
+
+        <div class="filter-bar" id="explore-filter-bar">
+          <div class="filter-search-wrap">
+            <label class="sr-only" for="explore-search-input">Search catalog</label>
+            <span class="search-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="m21 21-4.3-4.3"></path>
+              </svg>
+            </span>
+            <input
+              type="search"
+              id="explore-search-input"
+              placeholder="Search by title, studio, or keyword..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="filter-selects">
+            <label class="select-wrap">
+              <span class="sr-only">Format</span>
+              <select id="filter-format" aria-label="Filter by format"></select>
+            </label>
+            <label class="select-wrap">
+              <span class="sr-only">Status</span>
+              <select id="filter-status" aria-label="Filter by status"></select>
+            </label>
+            <label class="select-wrap">
+              <span class="sr-only">Sort by</span>
+              <select id="filter-sort" aria-label="Sort results"></select>
+            </label>
+            <button type="button" class="btn btn-ghost btn-sm" id="reset-filters-btn">Reset</button>
+          </div>
+        </div>
+
+        <div class="genre-strip" id="explore-genre-chips" role="group" aria-label="Filter by genre"></div>
+
+        <div class="results-meta">
+          <p id="explore-results-count">Loading catalog...</p>
+        </div>
+
+        <div class="anime-grid" id="explore-grid"></div>
+
+        <div class="load-more-wrap" id="explore-load-more-wrap" hidden>
+          <button type="button" class="btn btn-secondary" id="explore-load-more-btn">Load More Titles</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- SCHEDULE VIEW -->
+    <div class="view" id="view-schedule" data-view="schedule" hidden>
+      <section class="section container page-top-section">
+        <div class="page-intro">
+          <h1 class="page-title">Weekly Airing Schedule</h1>
+          <p class="page-subtitle" id="full-schedule-tz">Day-by-day broadcast schedule converted to your local time.</p>
+        </div>
+
+        <div class="day-tabs day-tabs-large" id="full-schedule-tabs" role="tablist" aria-label="Select weekday"></div>
+        <div class="schedule-grid" id="full-schedule-grid"></div>
+      </section>
+    </div>
+
+    <!-- WATCHLIST VIEW -->
+    <div class="view" id="view-watchlist" data-view="watchlist" hidden>
+      <section class="section container page-top-section">
+        <div class="section-header section-header-wrap page-intro-row">
+          <div>
+            <h1 class="page-title">My Watchlist</h1>
+            <p class="page-subtitle">Saved locally in your browser so you never lose track of a series.</p>
+          </div>
+          <div class="watchlist-header-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="clear-watchlist-btn" hidden>Clear All</button>
+          </div>
+        </div>
+
+        <div class="day-tabs" id="watchlist-status-tabs" role="tablist" aria-label="Filter watchlist status">
+          <button type="button" class="tab-btn active" data-watch-filter="all" role="tab" aria-selected="true">All Saved</button>
+          <button type="button" class="tab-btn" data-watch-filter="watching" role="tab" aria-selected="false">Watching</button>
+          <button type="button" class="tab-btn" data-watch-filter="plan_to_watch" role="tab" aria-selected="false">Plan to Watch</button>
+          <button type="button" class="tab-btn" data-watch-filter="completed" role="tab" aria-selected="false">Completed</button>
+        </div>
+
+        <div class="anime-grid" id="watchlist-grid"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <a href="#home" class="brand">
+          <span class="brand-text">Anime<span class="brand-accent">Verse</span></span>
+        </a>
+        <p class="footer-note">
+          Metadata and airing schedules powered by the public AniList GraphQL API, with an optional configurable AnimeDex Worker backend for custom episode servers.
+        </p>
+      </div>
+      <div class="footer-links">
+        <div class="footer-col">
+          <h3>Browse</h3>
+          <a href="#home">Home Spotlight</a>
+          <a href="#explore">Explore Catalog</a>
+          <a href="#schedule">Airing Schedule</a>
+          <a href="#watchlist">My Watchlist</a>
+        </div>
+        <div class="footer-col">
+          <h3>System</h3>
+          <button type="button" class="footer-link-btn" id="footer-settings-btn">API &amp; Server Settings</button>
+          <button type="button" class="footer-link-btn" id="footer-clear-cache-btn">Refresh Live Cache</button>
+        </div>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <p>AnimeVerse does not host video files on its own servers. Use the Settings panel to connect your own compatible stream endpoint.</p>
+    </div>
+  </footer>
+
+  <!-- Anime Details Modal / Drawer -->
+  <div class="modal-backdrop" id="details-modal" role="dialog" aria-modal="true" aria-labelledby="details-title" hidden>
+    <div class="modal-surface details-modal-surface" id="details-modal-panel">
+      <button type="button" class="modal-close-btn" id="details-close-btn" aria-label="Close details">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+      <div id="details-content"></div>
+    </div>
+  </div>
+
+  <!-- Settings & Endpoint Health Modal -->
+  <div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+    <div class="modal-surface settings-modal-surface">
+      <button type="button" class="modal-close-btn" id="settings-close-btn" aria-label="Close settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+      <div class="settings-body">
+        <h2 id="settings-title" class="settings-heading">API &amp; Server Settings</h2>
+        <p class="settings-desc">
+          AnimeVerse keeps your existing backend endpoints configurable. AniList powers discovery, search, and real day-by-day schedules; the optional AnimeDex Worker adapter handles episode streams when pointed at a live host.
+        </p>
+
+        <form id="settings-form" class="settings-form">
+          <div class="form-group">
+            <label for="cfg-anilist">AniList GraphQL Endpoint</label>
+            <input type="url" id="cfg-anilist" required placeholder="https://graphql.anilist.co" />
+            <div class="health-row">
+              <span class="health-badge" id="health-anilist">Not checked</span>
+              <button type="button" class="text-action-btn" id="test-anilist-btn">Test AniList</button>
+            </div>
+          </div>
+
+          <hr class="settings-divider" />
+
+          <div class="form-group">
+            <label for="cfg-animedex">AnimeDex Worker Base URL <span class="muted-label">(legacy / optional)</span></label>
+            <input type="url" id="cfg-animedex" placeholder="https://api100.anime-dex.workers.dev" />
+            <p class="field-hint">Preserved endpoints: <code>/home</code>, <code>/recent/</code>, <code>/search/</code>, <code>/anime/</code>, <code>/episode/</code>, <code>/download/</code>.</p>
+          </div>
+
+          <div class="form-group">
+            <label for="cfg-proxy">CORS Proxy URL <span class="muted-label">(optional)</span></label>
+            <input type="url" id="cfg-proxy" placeholder="https://proxy.techzbots1.workers.dev/?u=" />
+          </div>
+
+          <label class="toggle-row">
+            <input type="checkbox" id="cfg-use-proxy" />
+            <span>Route AnimeDex Worker requests through the CORS proxy first</span>
+          </label>
+
+          <label class="toggle-row">
+            <input type="checkbox" id="cfg-enable-stream" />
+            <span>Enable episode lookup from AnimeDex Worker inside the Details modal</span>
+          </label>
+
+          <div class="health-row">
+            <span class="health-badge" id="health-animedex">Not checked</span>
+            <button type="button" class="text-action-btn" id="test-animedex-btn">Test Worker</button>
+          </div>
+
+          <div class="settings-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="reset-settings-btn">Restore Defaults</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="save-settings-btn">Save Settings</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Region -->
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
