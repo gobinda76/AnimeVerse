@@ -352,9 +352,9 @@
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
       </button>
       <div class="settings-body">
-        <h2 id="settings-title" class="settings-heading">API &amp; Server Settings</h2>
+        <h2 id="settings-title" class="settings-heading">API &amp; Streaming Settings</h2>
         <p class="settings-desc">
-          AnimeVerse keeps your existing backend endpoints configurable. AniList powers discovery, search, and real day-by-day schedules; the optional AnimeDex Worker adapter handles episode streams when pointed at a live host.
+          AnimeVerse uses AniList (with Jikan fallback) for metadata and the Anikoto / MegaPlay pipeline for episode playback.
         </p>
 
         <form id="settings-form" class="settings-form">
@@ -370,24 +370,49 @@
           <hr class="settings-divider" />
 
           <div class="form-group">
-            <label for="cfg-animedex">AnimeDex Worker Base URL <span class="muted-label">(legacy / optional)</span></label>
-            <input type="url" id="cfg-animedex" placeholder="https://api100.anime-dex.workers.dev" />
-            <p class="field-hint">Preserved endpoints: <code>/home</code>, <code>/recent/</code>, <code>/search/</code>, <code>/anime/</code>, <code>/episode/</code>, <code>/download/</code>.</p>
+            <label for="cfg-megaplay">MegaPlay Embed Base URL</label>
+            <input type="url" id="cfg-megaplay" required placeholder="https://megaplay.buzz" />
+            <p class="field-hint">Uses <code>/stream/mal/{malId}/{ep}/{lang}</code> and <code>/stream/ani/{aniId}/{ep}/{lang}</code>.</p>
+            <div class="health-row">
+              <span class="health-badge" id="health-megaplay">Not checked</span>
+              <button type="button" class="text-action-btn" id="test-megaplay-btn">Test MegaPlay</button>
+            </div>
           </div>
 
           <div class="form-group">
-            <label for="cfg-proxy">CORS Proxy URL <span class="muted-label">(optional)</span></label>
+            <label for="cfg-anikoto">Anikoto API Base URL <span class="muted-label">(optional S-2 resolver)</span></label>
+            <input type="url" id="cfg-anikoto" placeholder="https://anikotoapi.site" />
+            <p class="field-hint">Used when a CORS proxy is enabled below (<code>anikotoapi.site</code> is server-side only without CORS headers).</p>
+          </div>
+
+          <div class="form-group">
+            <label for="cfg-audio-lang">Default Audio Language</label>
+            <select id="cfg-audio-lang" class="settings-select">
+              <option value="sub">Subtitled (SUB)</option>
+              <option value="dub">English Dub (DUB)</option>
+            </select>
+          </div>
+
+          <hr class="settings-divider" />
+
+          <div class="form-group">
+            <label for="cfg-proxy">CORS Proxy URL <span class="muted-label">(optional, for Anikoto S-2 / AnimeDex)</span></label>
             <input type="url" id="cfg-proxy" placeholder="https://proxy.techzbots1.workers.dev/?u=" />
           </div>
 
           <label class="toggle-row">
             <input type="checkbox" id="cfg-use-proxy" />
-            <span>Route AnimeDex Worker requests through the CORS proxy first</span>
+            <span>Enable CORS proxy for Anikoto S-2 episode lookup</span>
           </label>
+
+          <div class="form-group">
+            <label for="cfg-animedex">Legacy AnimeDex Worker URL <span class="muted-label">(optional)</span></label>
+            <input type="url" id="cfg-animedex" placeholder="https://api100.anime-dex.workers.dev" />
+          </div>
 
           <label class="toggle-row">
             <input type="checkbox" id="cfg-enable-stream" />
-            <span>Enable episode lookup from AnimeDex Worker inside the Details modal</span>
+            <span>Enable episode streaming player inside Details modal</span>
           </label>
 
           <div class="health-row">

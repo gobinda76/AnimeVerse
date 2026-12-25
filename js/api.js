@@ -107,6 +107,7 @@ export async function queryAniList(query, variables = {}, options = {}) {
 
 const CARD_FIELDS = `
   id
+  idMal
   title { english romaji native userPreferred }
   coverImage { extraLarge large color }
   bannerImage
@@ -137,6 +138,7 @@ const DETAILS_FIELDS = `
     nodes {
       mediaRecommendation {
         id
+        idMal
         title { english romaji native userPreferred }
         coverImage { extraLarge large color }
         format
@@ -153,6 +155,7 @@ const DETAILS_FIELDS = `
       relationType(version: 2)
       node {
         id
+        idMal
         type
         title { english romaji native userPreferred }
         coverImage { large }
@@ -163,6 +166,112 @@ const DETAILS_FIELDS = `
     }
   }
 `;
+
+/**
+ * Compute currently released episode count (matching MetaFetcher logic from Android snippet).
+ */
+export function computeReleasedEpisodesCount(media) {
+  if (!media) return 0;
+  const status = String(media.status || '').toUpperCase();
+  const plannedTotal = Number(media.episodes) || 0;
+
+  if (status === 'NOT_YET_RELEASED' || status === 'NOT YET AIRED') {
+    return 0;
+  }
+
+  if (media.nextAiringEpisode && Number(media.nextAiringEpisode.episode) > 0) {
+    return Math.max(0, Number(media.nextAiringEpisode.episode) - 1);
+  }
+
+  if (status === 'FINISHED' || status === 'FINISHED AIRING') {
+    return plannedTotal > 0 ? plannedTotal : 12;
+  }
+
+  if (plannedTotal > 0) {
+    return plannedTotal;
+  }
+
+  const sDate = media.startDate;
+  if (sDate?.year) {
+    const start = new Date(sDate.year, Math.max(0, (sDate.month || 1) - 1), sDate.day || 1);
+    const diffMs = Date.now() - start.getTime();
+    if (diffMs >= 0) {
+      const weeks = Math.floor(diffMs / (7 * 24 * 60 * 60 * 1000)) + 1;
+      return Math.max(1, Math.min(weeks, 1500));
+    }
+  }
+
+  return status === 'RELEASING' ? 1 : 0;
+}
+
+/**
+ * Jikan v4 fallback metadata loader (matches Android MetaFetcher.fetchFromJikan).
+ */
+async function fetchFromJikanFallback(malId, signal) {
+  const numericMalId = Number(malId);
+  if (!Number.isFinite(numericMalId) || numericMalId <= 0) {
+    throw new Error('Invalid MAL ID for Jikan fallback.');
+  }
+
+  const url = `${DEFAULT_CONFIG.jikanBaseUrl}/anime/${numericMalId}`;
+  const { signal: combinedSignal, cleanup } = combineSignal(signal, 9000);
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: combinedSignal,
+    });
+    if (!res.ok) {
+      throw new Error(`Jikan API returned HTTP ${res.status}.`);
+    }
+    const root = await res.json();
+    const d = root?.data;
+    if (!d) throw new Error('Jikan returned empty anime data.');
+
+    let status = 'FINISHED';
+    if (/not yet aired/i.test(d.status || '')) status = 'NOT_YET_RELEASED';
+    else if (/currently airing/i.test(d.status || '')) status = 'RELEASING';
+
+    const startIso = d.aired?.from ? d.aired.from.slice(0, 10) : '';
+    const [y, m, day] = startIso ? startIso.split('-').map(Number) : [d.year || 0, 1, 1];
+
+    return {
+      id: d.mal_id,
+      idMal: d.mal_id,
+      title: {
+        english: d.title_english || d.title || 'Anime',
+        romaji: d.title || d.title_english || 'Anime',
+        native: d.title_japanese || '',
+        userPreferred: d.title_english || d.title || 'Anime',
+      },
+      coverImage: {
+        extraLarge: d.images?.jpg?.large_image_url || d.images?.jpg?.image_url || '',
+        large: d.images?.jpg?.image_url || '',
+      },
+      bannerImage: d.images?.jpg?.large_image_url || '',
+      episodes: d.episodes || null,
+      duration: d.duration ? parseInt(d.duration, 10) || null : null,
+      season: d.season ? String(d.season).toUpperCase() : null,
+      seasonYear: d.year || y || null,
+      startDate: { year: y || null, month: m || 1, day: day || 1 },
+      format: d.type ? String(d.type).toUpperCase() : 'TV',
+      status,
+      source: d.source || '',
+      genres: Array.isArray(d.genres) ? d.genres.map((g) => g.name).filter(Boolean) : [],
+      averageScore: d.score ? Math.round(d.score * 10) : null,
+      popularity: d.members || null,
+      favourites: d.favorites || null,
+      description: d.synopsis || 'No synopsis available.',
+      studios: { nodes: Array.isArray(d.studios) ? d.studios.map((s) => ({ name: s.name })) : [] },
+      trailer: d.trailer?.youtube_id ? { id: d.trailer.youtube_id, site: 'youtube' } : null,
+      nextAiringEpisode: null,
+      recommendations: { nodes: [] },
+      relations: { edges: [] },
+      siteUrl: d.url || '',
+    };
+  } finally {
+    cleanup();
+  }
+}
 
 export async function fetchHomeSections() {
   const { season, seasonYear } = getCurrentSeasonAndYear();
@@ -209,15 +318,10 @@ export async function fetchHomeSections() {
   }
 }
 
-/**
- * Compute start/end Unix timestamps for the requested weekday in the user's local week.
- * Fixes the anime-koto bug where clicking Mon–Sun ignored the selected day.
- */
 function getDayRangeSeconds(dayKey) {
   const target = DAYS_OF_WEEK.find((d) => d.key === dayKey) || DAYS_OF_WEEK[0];
   const now = new Date();
-  const currentJsDay = now.getDay(); // 0 = Sun ... 6 = Sat
-  // Normalize Monday = 0 ... Sunday = 6
+  const currentJsDay = now.getDay();
   const currentOffset = (currentJsDay + 6) % 7;
   const targetOffset = (target.jsDay + 6) % 7;
 
@@ -383,20 +487,169 @@ export async function fetchAnimeDetails(id, signal) {
 
   try {
     const data = await queryAniList(query, { id: numericId }, { cacheKey, signal });
-    if (!data.Media) throw new Error('Anime not found.');
+    if (!data.Media) throw new Error('Anime not found on AniList.');
     return { media: data.Media, isFallback: false };
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    const local = FALLBACK_ANIME_LIST.find((item) => item.id === numericId);
-    if (local) return { media: local, isFallback: true, errorMessage: error.message };
-    throw error;
+    // Fallback to Jikan v4 (just like Android MetaFetcher.fetchFromJikan)
+    try {
+      const jikanMedia = await fetchFromJikanFallback(numericId, signal);
+      setCached(cacheKey, { Media: jikanMedia });
+      return { media: jikanMedia, isFallback: false, source: 'jikan' };
+    } catch {
+      const local = FALLBACK_ANIME_LIST.find((item) => item.id === numericId);
+      if (local) return { media: local, isFallback: true, errorMessage: error.message };
+      throw error;
+    }
   }
 }
 
 /* =====================================================================
- * Configurable AnimeDex Worker API Adapter (preserved from Animedex)
- * Endpoints: /home, /recent/:page, /search/:query, /anime/:id,
- *            /episode/:id, /recommendations/:title, /download/:id
+ * Anikoto + MegaPlay Streaming Resolution Pipeline
+ * Mirrors the Android StreamPipeline:
+ *   1. Anikoto API (/recent-anime or /search -> /series/{id}) -> s-2 embed
+ *   2. MegaPlay MAL fallback:    {megaplay}/stream/mal/{malId}/{ep}/{lang}
+ *   3. MegaPlay AniList fallback:{megaplay}/stream/ani/{animeId}/{ep}/{lang}
+ * ===================================================================== */
+
+function buildMegaPlayUrl(kind, id, epNum, lang = 'sub') {
+  const base = (getSettings().megaplayBaseUrl || DEFAULT_CONFIG.megaplayBaseUrl).replace(/\/+$/, '');
+  const audio = lang === 'dub' ? 'dub' : 'sub';
+  return `${base}/stream/${kind}/${encodeURIComponent(String(id))}/${encodeURIComponent(String(epNum))}/${audio}`;
+}
+
+export function buildMegaPlayServers({ animeId, malId, epNum, lang = 'sub' }) {
+  const servers = [];
+  if (Number(malId) > 0) {
+    servers.push({
+      id: 'mal',
+      label: 'Server 1 (MAL)',
+      url: buildMegaPlayUrl('mal', malId, epNum, lang),
+    });
+  }
+  if (Number(animeId) > 0) {
+    servers.push({
+      id: 'ani',
+      label: servers.length ? 'Server 2 (AniList)' : 'Server 1 (AniList)',
+      url: buildMegaPlayUrl('ani', animeId, epNum, lang),
+    });
+  }
+  return servers;
+}
+
+/**
+ * Optionally resolve Anikoto `s-2` episode embed via user-supplied CORS proxy
+ * or direct request (when hosted behind a proxy that sets Access-Control-Allow-Origin).
+ * Gracefully returns null without throwing if blocked by CORS or 404.
+ */
+async function tryResolveAnikotoEmbed({ animeId, malId, title, epNum, lang, signal }) {
+  const settings = getSettings();
+  const baseUrl = (settings.anikotoBaseUrl || DEFAULT_CONFIG.anikotoBaseUrl).replace(/\/+$/, '');
+  const proxyUrl = settings.useAnimeDexProxy ? settings.animeDexProxyUrl : '';
+
+  // Direct browser requests to anikotoapi.site lack CORS headers on public static hosts,
+  // so only attempt if a proxy URL is explicitly configured by the user.
+  if (!proxyUrl) return null;
+
+  const cleanKeyword = String(title || '')
+    .split(/[:\-–]/)[0]
+    .replace(/[^a-zA-Z0-9 ]/g, ' ')
+    .trim()
+    .slice(0, 25);
+
+  const fetchJson = async (targetUrl) => {
+    const finalUrl = `${proxyUrl}${encodeURIComponent(targetUrl)}`;
+    const { signal: s, cleanup } = combineSignal(signal, 6000);
+    try {
+      const res = await fetch(finalUrl, { headers: { Accept: 'application/json' }, signal: s });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    } finally {
+      cleanup();
+    }
+  };
+
+  const cacheKey = `anikoto_series_${animeId}_${malId}`;
+  let seriesData = getCached(cacheKey);
+
+  if (!seriesData) {
+    let targetSeriesId = '';
+    // Match from documented /recent-anime endpoint
+    const recent = await fetchJson(`${baseUrl}/recent-anime?page=1&per_page=30`);
+    const rows = Array.isArray(recent?.data) ? recent.data : [];
+    const match = rows.find(
+      (item) =>
+        (animeId && String(item.ani_id) === String(animeId)) ||
+        (malId && String(item.mal_id) === String(malId)) ||
+        (cleanKeyword &&
+          String(item.title || '').toLowerCase().includes(cleanKeyword.toLowerCase()))
+    );
+    if (match?.id) {
+      targetSeriesId = String(match.id);
+    }
+
+    if (!targetSeriesId && cleanKeyword) {
+      // Also try legacy /search endpoint in case a custom mirror implements it
+      const searchObj = await fetchJson(
+        `${baseUrl}/search?keyword=${encodeURIComponent(cleanKeyword)}`
+      );
+      const results = searchObj?.results || searchObj?.data || [];
+      if (Array.isArray(results) && results[0]) {
+        targetSeriesId = String(results[0].id || results[0].series_id || '');
+      }
+    }
+
+    if (!targetSeriesId) return null;
+    const detailJson = await fetchJson(`${baseUrl}/series/${encodeURIComponent(targetSeriesId)}`);
+    seriesData = detailJson?.data || detailJson || null;
+    if (seriesData) setCached(cacheKey, seriesData, DEFAULT_CONFIG.scheduleCacheTtlMs);
+  }
+
+  const eps = Array.isArray(seriesData?.episodes) ? seriesData.episodes : [];
+  const epObj = eps.find((e) => Number(e.number) === Number(epNum));
+  if (!epObj) return null;
+
+  const directEmbed = epObj.embed_url?.[lang];
+  if (directEmbed && /^https?:\/\//i.test(directEmbed)) {
+    return directEmbed;
+  }
+  if (epObj.episode_embed_id) {
+    return buildMegaPlayUrl('s-2', epObj.episode_embed_id, epNum, lang).replace(
+      `/${encodeURIComponent(String(epNum))}/`,
+      '/'
+    );
+  }
+  return null;
+}
+
+/**
+ * Resolve playable stream servers for an anime episode.
+ * Always returns ready-to-play MegaPlay MAL + AniList servers immediately,
+ * and prepends Anikoto S-2 if resolved.
+ */
+export async function resolveStreamServers({ animeId, malId, title, epNum, lang = 'sub', signal }) {
+  const servers = buildMegaPlayServers({ animeId, malId, epNum, lang });
+
+  try {
+    const anikotoUrl = await tryResolveAnikotoEmbed({ animeId, malId, title, epNum, lang, signal });
+    if (anikotoUrl) {
+      servers.unshift({
+        id: 'anikoto-s2',
+        label: 'Anikoto (S-2)',
+        url: anikotoUrl,
+      });
+    }
+  } catch {
+    // Non-fatal: MegaPlay fallbacks are already populated
+  }
+
+  return servers;
+}
+
+/* =====================================================================
+ * Health Diagnostics & Legacy AnimeDex Worker Adapter
  * ===================================================================== */
 
 function buildAnimeDexUrl(path, overrideBaseUrl, overrideProxyUrl, forceProxy) {
@@ -425,7 +678,6 @@ export async function fetchAnimeDexJson(path, options = {}) {
     const url = buildAnimeDexUrl(path, baseUrl, proxyUrl, withProxy);
     const { signal, cleanup } = combineSignal(externalSignal, timeoutMs);
     try {
-      // Removed invalid browser-forbidden `referer` header that caused errors in legacy Animedex.
       const response = await fetch(url, {
         headers: { Accept: 'application/json' },
         signal,
@@ -494,6 +746,29 @@ export async function testAniListHealth(endpointOverride) {
   }
 }
 
+export async function testMegaPlayHealth(baseUrlOverride) {
+  const started = performance.now();
+  const base = (baseUrlOverride || getSettings().megaplayBaseUrl).replace(/\/+$/, '');
+  const testUrl = `${base}/stream/ani/154587/1/sub`;
+  const { signal, cleanup } = combineSignal(null, 8000);
+  try {
+    const res = await fetch(testUrl, { method: 'GET', signal });
+    const latencyMs = Math.round(performance.now() - started);
+    if (!res.ok) {
+      return { ok: false, latencyMs, message: `HTTP ${res.status}` };
+    }
+    return { ok: true, latencyMs, message: `Reachable (${latencyMs} ms)` };
+  } catch (err) {
+    return {
+      ok: false,
+      latencyMs: Math.round(performance.now() - started),
+      message: err.message || 'Unreachable',
+    };
+  } finally {
+    cleanup();
+  }
+}
+
 export async function testAnimeDexHealth(baseUrl, proxyUrl, useProxy) {
   const started = performance.now();
   try {
@@ -516,43 +791,4 @@ export async function testAnimeDexHealth(baseUrl, proxyUrl, useProxy) {
       message: err.message || 'Unreachable',
     };
   }
-}
-
-export async function searchAnimeDexEpisodes(title, signal) {
-  const settings = getSettings();
-  if (!settings.enableStreamLookup) {
-    return { disabled: true, results: [] };
-  }
-  const searchData = await fetchAnimeDexJson(
-    `${DEFAULT_CONFIG.animeDexPaths.search}${encodeURIComponent(title)}?page=1`,
-    { signal }
-  );
-  const results = Array.isArray(searchData?.results) ? searchData.results : [];
-  if (!results.length) return { disabled: false, anime: null, episodes: [] };
-
-  const match = results[0];
-  const animeData = await fetchAnimeDexJson(
-    `${DEFAULT_CONFIG.animeDexPaths.anime}${encodeURIComponent(match.id)}`,
-    { signal }
-  );
-  const details = animeData?.results || animeData || {};
-  return {
-    disabled: false,
-    anime: details,
-    episodes: Array.isArray(details.episodes) ? details.episodes : [],
-  };
-}
-
-export async function fetchAnimeDexEpisodeStream(episodeId, signal) {
-  return await fetchAnimeDexJson(
-    `${DEFAULT_CONFIG.animeDexPaths.episode}${encodeURIComponent(episodeId)}`,
-    { signal }
-  );
-}
-
-export async function fetchAnimeDexDownloads(episodeId, signal) {
-  return await fetchAnimeDexJson(
-    `${DEFAULT_CONFIG.animeDexPaths.download}${encodeURIComponent(episodeId)}`,
-    { signal }
-  );
 }

@@ -1,19 +1,27 @@
 /**
  * Central API & endpoint configuration for AnimeVerse.
  *
- * Preserves all existing backend endpoints from the user's previous repos:
- * - AniList GraphQL API (from anime-koto) — primary live discovery, schedule, search, details & recommendations.
- * - AnimeDex Worker API (from Animedex) — optional configurable streaming/episode backend.
- *   Note: The legacy default host (api100.anime-dex.workers.dev) currently returns HTTP 404 / Cloudflare 1042,
- *   and proxy.techzbots1.workers.dev returns HTTP 404. Users can supply a live self-hosted Worker URL
- *   in the Settings panel without editing code.
+ * Active live stack:
+ * - AniList GraphQL API (primary metadata, discovery, schedule, search, details, idMal).
+ * - Jikan v4 API (automatic metadata fallback via MAL ID when AniList fails).
+ * - MegaPlay Embed + Anikoto API resolution pipeline (browser-compatible streaming).
+ *   Note: `anikotoapi.site` serves `/recent-anime` and `/series/{id}` without browser CORS
+ *   headers (and `/search` returns 404). AnimeVerse resolves Anikoto `s-2` embeds when a
+ *   CORS-enabled proxy or backend is configured, and falls back instantaneously to MegaPlay's
+ *   direct `/stream/mal/{malId}/{ep}/{lang}` and `/stream/ani/{aniId}/{ep}/{lang}` endpoints
+ *   (which support `referrerpolicy="origin"` directly from GitHub Pages).
+ * - Legacy AnimeDex Worker endpoints remain configurable in Settings.
  */
 export const DEFAULT_CONFIG = {
   anilistEndpoint: 'https://graphql.anilist.co',
+  jikanBaseUrl: 'https://api.jikan.moe/v4',
+  anikotoBaseUrl: 'https://anikotoapi.site',
+  megaplayBaseUrl: 'https://megaplay.buzz',
+  defaultAudioLang: 'sub',
   animeDexBaseUrl: 'https://api100.anime-dex.workers.dev',
   animeDexProxyUrl: 'https://proxy.techzbots1.workers.dev/?u=',
   useAnimeDexProxy: false,
-  enableStreamLookup: false,
+  enableStreamLookup: true,
   animeDexPaths: {
     home: '/home',
     recent: '/recent/',

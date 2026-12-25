@@ -1,7 +1,7 @@
 import { DEFAULT_CONFIG } from './config.js';
 
 const WATCHLIST_KEY = 'animeverse_watchlist_v1';
-const SETTINGS_KEY = 'animeverse_settings_v1';
+const SETTINGS_KEY = 'animeverse_settings_v2';
 
 export const WATCHLIST_STATUSES = [
   { value: 'watching', label: 'Watching' },
@@ -44,17 +44,27 @@ export function normalizeBaseUrl(rawUrl, fallbackUrl = '') {
   }
 }
 
+function normalizeLang(lang) {
+  return lang === 'dub' ? 'dub' : 'sub';
+}
+
 export function getSettings() {
   const stored = safeReadJson(SETTINGS_KEY, {});
   return {
     anilistEndpoint: normalizeBaseUrl(stored.anilistEndpoint, DEFAULT_CONFIG.anilistEndpoint),
+    anikotoBaseUrl: normalizeBaseUrl(stored.anikotoBaseUrl, DEFAULT_CONFIG.anikotoBaseUrl),
+    megaplayBaseUrl: normalizeBaseUrl(stored.megaplayBaseUrl, DEFAULT_CONFIG.megaplayBaseUrl),
+    defaultAudioLang: normalizeLang(stored.defaultAudioLang || DEFAULT_CONFIG.defaultAudioLang),
     animeDexBaseUrl: normalizeBaseUrl(stored.animeDexBaseUrl, DEFAULT_CONFIG.animeDexBaseUrl),
     animeDexProxyUrl:
       typeof stored.animeDexProxyUrl === 'string' && stored.animeDexProxyUrl.trim()
         ? stored.animeDexProxyUrl.trim()
         : DEFAULT_CONFIG.animeDexProxyUrl,
     useAnimeDexProxy: Boolean(stored.useAnimeDexProxy),
-    enableStreamLookup: Boolean(stored.enableStreamLookup),
+    enableStreamLookup:
+      stored.enableStreamLookup !== undefined
+        ? Boolean(stored.enableStreamLookup)
+        : DEFAULT_CONFIG.enableStreamLookup,
   };
 }
 
@@ -65,6 +75,15 @@ export function saveSettings(partial) {
       partial.anilistEndpoint ?? current.anilistEndpoint,
       DEFAULT_CONFIG.anilistEndpoint
     ),
+    anikotoBaseUrl: normalizeBaseUrl(
+      partial.anikotoBaseUrl ?? current.anikotoBaseUrl,
+      DEFAULT_CONFIG.anikotoBaseUrl
+    ),
+    megaplayBaseUrl: normalizeBaseUrl(
+      partial.megaplayBaseUrl ?? current.megaplayBaseUrl,
+      DEFAULT_CONFIG.megaplayBaseUrl
+    ),
+    defaultAudioLang: normalizeLang(partial.defaultAudioLang ?? current.defaultAudioLang),
     animeDexBaseUrl: normalizeBaseUrl(
       partial.animeDexBaseUrl ?? current.animeDexBaseUrl,
       DEFAULT_CONFIG.animeDexBaseUrl
@@ -117,6 +136,7 @@ export function upsertWatchlist(anime, status = 'plan_to_watch') {
 
   const compactItem = {
     id,
+    idMal: anime.idMal || null,
     title: anime.title || { romaji: 'Untitled', english: '', native: '' },
     coverImage: anime.coverImage || { extraLarge: '', large: '' },
     bannerImage: anime.bannerImage || '',

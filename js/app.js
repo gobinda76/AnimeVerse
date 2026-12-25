@@ -9,14 +9,15 @@ import {
 } from './config.js';
 import {
   clearApiCache,
+  computeReleasedEpisodesCount,
   fetchAnimeDetails,
-  fetchAnimeDexEpisodeStream,
   fetchCatalog,
   fetchHomeSections,
   fetchScheduleForDay,
-  searchAnimeDexEpisodes,
+  resolveStreamServers,
   testAniListHealth,
   testAnimeDexHealth,
+  testMegaPlayHealth,
 } from './api.js';
 import {
   WATCHLIST_STATUSES,
@@ -80,6 +81,13 @@ const state = {
   watchlistFilter: 'all',
   activeDetailsAnime: null,
   activeDetailsTab: 'overview',
+  player: {
+    epNum: 1,
+    lang: getSettings().defaultAudioLang || 'sub',
+    servers: [],
+    serverIndex: 0,
+    rangeIndex: 0,
+  },
   homeLoaded: false,
 };
 
@@ -144,13 +152,18 @@ const el = {
   footerClearCacheBtn: document.getElementById('footer-clear-cache-btn'),
   settingsForm: document.getElementById('settings-form'),
   cfgAnilist: document.getElementById('cfg-anilist'),
+  cfgMegaplay: document.getElementById('cfg-megaplay'),
+  cfgAnikoto: document.getElementById('cfg-anikoto'),
+  cfgAudioLang: document.getElementById('cfg-audio-lang'),
   cfgAnimedex: document.getElementById('cfg-animedex'),
   cfgProxy: document.getElementById('cfg-proxy'),
   cfgUseProxy: document.getElementById('cfg-use-proxy'),
   cfgEnableStream: document.getElementById('cfg-enable-stream'),
   healthAnilist: document.getElementById('health-anilist'),
+  healthMegaplay: document.getElementById('health-megaplay'),
   healthAnimedex: document.getElementById('health-animedex'),
   testAnilistBtn: document.getElementById('test-anilist-btn'),
+  testMegaplayBtn: document.getElementById('test-megaplay-btn'),
   testAnimedexBtn: document.getElementById('test-animedex-btn'),
   resetSettingsBtn: document.getElementById('reset-settings-btn'),
 };
@@ -315,13 +328,17 @@ function renderHeroSlides(items) {
           <div class="hero-meta">${metaBits.join('')}</div>
           <p class="hero-synopsis">${escapeHtml(synopsis)}</p>
           <div class="hero-actions">
-            <button type="button" class="btn btn-primary" data-hero-details="${anime.id}">
+            <button type="button" class="btn btn-primary" data-hero-watch="${anime.id}">
               ${ICONS.play}
-              <span>Explore Details</span>
+              <span>Watch Now</span>
             </button>
-            <button type="button" class="btn btn-secondary" data-hero-save="${anime.id}">
+            <button type="button" class="btn btn-secondary" data-hero-details="${anime.id}">
+              ${ICONS.info}
+              <span>Details</span>
+            </button>
+            <button type="button" class="btn btn-ghost" data-hero-save="${anime.id}">
               ${saved ? ICONS.bookmarkFill : ICONS.bookmark}
-              <span>${saved ? 'In Watchlist' : 'Add to Watchlist'}</span>
+              <span>${saved ? 'In Watchlist' : 'Watchlist'}</span>
             </button>
           </div>
         </div>
@@ -329,15 +346,18 @@ function renderHeroSlides(items) {
     `;
 
     attachImgFallback(slide.querySelector('img'), FALLBACK_HERO_IMG);
+    slide.querySelector('[data-hero-watch]').addEventListener('click', () => {
+      openDetailsModal(anime.id, anime, { initialTab: 'episodes' });
+    });
     slide.querySelector('[data-hero-details]').addEventListener('click', () => {
-      openDetailsModal(anime.id, anime);
+      openDetailsModal(anime.id, anime, { initialTab: 'overview' });
     });
     const saveBtn = slide.querySelector('[data-hero-save]');
     saveBtn.addEventListener('click', () => {
       const existing = getWatchlistEntry(anime.id);
       if (existing) {
         removeFromWatchlist(anime.id);
-        saveBtn.innerHTML = `${ICONS.bookmark}<span>Add to Watchlist</span>`;
+        saveBtn.innerHTML = `${ICONS.bookmark}<span>Watchlist</span>`;
         showToast(`Removed "${title}" from watchlist`);
       } else {
         upsertWatchlist(anime, 'plan_to_watch');
@@ -661,7 +681,7 @@ function renderWatchlistView() {
  * ===================================================================== */
 
 async function openDetailsModal(animeId, previewData = null, options = {}) {
-  const { skipHash = false } = options;
+  const { skipHash = false, initialTab = 'overview' } = options;
   if (state.detailsAbort) state.detailsAbort.abort();
   state.detailsAbort = new AbortController();
 
@@ -670,7 +690,14 @@ async function openDetailsModal(animeId, previewData = null, options = {}) {
     history.pushState(null, '', `#anime/${animeId}`);
   }
 
-  state.activeDetailsTab = 'overview';
+  state.activeDetailsTab = initialTab;
+  state.player = {
+    epNum: 1,
+    lang: getSettings().defaultAudioLang || 'sub',
+    servers: [],
+    serverIndex: 0,
+    rangeIndex: 0,
+  };
   el.detailsModal.hidden = false;
   document.body.style.overflow = 'hidden';
 
@@ -737,6 +764,9 @@ function renderDetailsContent(anime, isPartial) {
   const hasTrailer =
     anime.trailer?.site === 'youtube' && /^[A-Za-z0-9_-]{6,20}$/.test(anime.trailer?.id || '');
 
+  const releasedCount = computeReleasedEpisodesCount(anime);
+  const canWatch = getSettings().enableStreamLookup && releasedCount > 0;
+
   const statusSelectOptions = WATCHLIST_STATUSES.map(
     (s) =>
       `<option value="${s.value}" ${saved?.watchStatus === s.value ? 'selected' : ''}>${s.label}</option>`
@@ -756,10 +786,16 @@ function renderDetailsContent(anime, isPartial) {
             ${score !== 'N/A' ? `<span class="detail-pill detail-pill-gold">${ICONS.star} ${escapeHtml(score)} / 10</span>` : ''}
             <span class="detail-pill">${escapeHtml(anime.format || 'TV')}</span>
             <span class="detail-pill">${escapeHtml(formatMediaStatus(anime.status))}</span>
+            ${releasedCount > 0 ? `<span class="detail-pill">${releasedCount} ${releasedCount === 1 ? 'Ep' : 'Eps'} Ready</span>` : ''}
             ${nextAir}
           </div>
           <div class="details-actions">
-            <button type="button" class="btn ${saved ? 'btn-secondary' : 'btn-primary'} btn-sm" id="details-save-btn">
+            ${
+              canWatch
+                ? `<button type="button" class="btn btn-primary btn-sm" id="details-watch-btn">${ICONS.play}<span>Watch Episode 1</span></button>`
+                : ''
+            }
+            <button type="button" class="btn ${saved ? 'btn-secondary' : canWatch ? 'btn-secondary' : 'btn-primary'} btn-sm" id="details-save-btn">
               ${saved ? ICONS.bookmarkFill : ICONS.bookmark}
               <span>${saved ? 'Remove from Watchlist' : 'Add to Watchlist'}</span>
             </button>
@@ -770,7 +806,7 @@ function renderDetailsContent(anime, isPartial) {
             }
             ${
               hasTrailer
-                ? `<button type="button" class="btn btn-secondary btn-sm" id="details-trailer-jump">${ICONS.play}<span>Watch Trailer</span></button>`
+                ? `<button type="button" class="btn btn-ghost btn-sm" id="details-trailer-jump">${ICONS.play}<span>Trailer</span></button>`
                 : ''
             }
             ${
@@ -784,7 +820,7 @@ function renderDetailsContent(anime, isPartial) {
 
       <div class="details-tabs" role="tablist">
         <button type="button" class="details-tab-btn ${state.activeDetailsTab === 'overview' ? 'active' : ''}" data-dtab="overview">Overview</button>
-        <button type="button" class="details-tab-btn ${state.activeDetailsTab === 'episodes' ? 'active' : ''}" data-dtab="episodes">Episodes &amp; Servers</button>
+        <button type="button" class="details-tab-btn ${state.activeDetailsTab === 'episodes' ? 'active' : ''}" data-dtab="episodes">Watch Episodes</button>
         ${hasTrailer ? `<button type="button" class="details-tab-btn ${state.activeDetailsTab === 'trailer' ? 'active' : ''}" data-dtab="trailer">Trailer</button>` : ''}
       </div>
 
@@ -795,6 +831,19 @@ function renderDetailsContent(anime, isPartial) {
   el.detailsContent.querySelectorAll('.details-hero img, .details-poster').forEach((img, i) => {
     attachImgFallback(img, i === 0 ? FALLBACK_HERO_IMG : FALLBACK_POSTER_IMG);
   });
+
+  const watchNowBtn = el.detailsContent.querySelector('#details-watch-btn');
+  if (watchNowBtn) {
+    watchNowBtn.addEventListener('click', () => {
+      state.player.epNum = 1;
+      state.player.rangeIndex = 0;
+      state.activeDetailsTab = 'episodes';
+      syncDetailsTabs();
+      renderDetailsTabPanel(anime, isPartial);
+      const panel = el.detailsContent.querySelector('#details-tab-panel');
+      if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
 
   // Watchlist button
   el.detailsContent.querySelector('#details-save-btn').addEventListener('click', () => {
@@ -939,108 +988,248 @@ function renderDetailsTabPanel(anime, isPartial) {
   }
 }
 
-async function renderEpisodesTab(panel, anime) {
+const EPISODE_CHUNK_SIZE = 50;
+
+async function loadActiveEpisodePlayer(panel, anime, totalReleased) {
+  const playerStage = panel.querySelector('#stream-player-stage');
+  const epGrid = panel.querySelector('#stream-episode-grid');
+  if (!playerStage) return;
+
+  const epNum = Math.max(1, Math.min(state.player.epNum, totalReleased));
+  state.player.epNum = epNum;
+
+  // Highlight active episode button
+  if (epGrid) {
+    epGrid.querySelectorAll('.ep-btn').forEach((btn) => {
+      const active = Number(btn.dataset.ep) === epNum;
+      btn.classList.toggle('active', active);
+      const statusEl = btn.querySelector('.ep-btn-status');
+      if (statusEl) statusEl.textContent = active ? 'Playing' : '';
+    });
+  }
+
+  playerStage.innerHTML = `
+    <div class="trailer-wrap" style="display:flex;align-items:center;justify-content:center;color:var(--text-secondary);">
+      Loading Episode ${escapeHtml(epNum)} (${escapeHtml(state.player.lang.toUpperCase())})...
+    </div>
+  `;
+
+  const servers = await resolveStreamServers({
+    animeId: anime.id,
+    malId: anime.idMal || 0,
+    title: anime.title?.romaji || getDisplayTitle(anime),
+    epNum,
+    lang: state.player.lang,
+    signal: state.detailsAbort?.signal,
+  });
+
+  state.player.servers = servers;
+  if (state.player.serverIndex >= servers.length) state.player.serverIndex = 0;
+
+  if (!servers.length) {
+    playerStage.innerHTML = `
+      <div class="stream-notice">
+        <h3>Stream unavailable</h3>
+        <p>No valid MAL or AniList ID was available to build a MegaPlay stream URL for this title.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const activeServer = servers[state.player.serverIndex];
+  const safeSrc = sanitizeUrl(activeServer.url);
+
+  playerStage.innerHTML = `
+    <div class="trailer-wrap">
+      <iframe
+        id="animeverse-player-frame"
+        src="${escapeHtml(safeSrc)}"
+        title="${escapeHtml(getDisplayTitle(anime))} — Episode ${escapeHtml(epNum)}"
+        referrerpolicy="origin"
+        allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+        allowfullscreen
+        scrolling="no"
+      ></iframe>
+    </div>
+    <div class="player-toolbar">
+      <div class="player-now-playing">
+        <span class="now-playing-dot" aria-hidden="true"></span>
+        <span class="now-playing-label">Episode ${escapeHtml(epNum)} · ${escapeHtml(state.player.lang.toUpperCase())}</span>
+      </div>
+      <div class="player-controls-group">
+        <div class="segmented-toggle" role="group" aria-label="Audio language">
+          <button type="button" class="seg-btn ${state.player.lang === 'sub' ? 'active' : ''}" data-lang="sub">Sub</button>
+          <button type="button" class="seg-btn ${state.player.lang === 'dub' ? 'active' : ''}" data-lang="dub">Dub</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="player-prev-ep" ${epNum <= 1 ? 'disabled' : ''}>Prev</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="player-next-ep" ${epNum >= totalReleased ? 'disabled' : ''}>Next</button>
+      </div>
+    </div>
+    <div class="player-servers-row" id="player-servers-row">
+      <span class="player-servers-label">Servers</span>
+    </div>
+    <p class="player-fallback-hint">If playback fails or buffers, switch between Server 1 (MAL) and Server 2 (AniList), or toggle Sub/Dub.</p>
+  `;
+
+  const serversRow = playerStage.querySelector('#player-servers-row');
+  const frame = playerStage.querySelector('#animeverse-player-frame');
+
+  servers.forEach((srv, idx) => {
+    const sBtn = document.createElement('button');
+    sBtn.type = 'button';
+    sBtn.className = `tab-btn ${idx === state.player.serverIndex ? 'active' : ''}`;
+    sBtn.textContent = srv.label;
+    sBtn.addEventListener('click', () => {
+      state.player.serverIndex = idx;
+      serversRow.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+      const url = sanitizeUrl(srv.url);
+      if (url) frame.src = url;
+    });
+    serversRow.appendChild(sBtn);
+  });
+
+  playerStage.querySelectorAll('[data-lang]').forEach((lBtn) => {
+    lBtn.addEventListener('click', () => {
+      const nextLang = lBtn.dataset.lang === 'dub' ? 'dub' : 'sub';
+      if (nextLang === state.player.lang) return;
+      state.player.lang = nextLang;
+      saveSettings({ defaultAudioLang: nextLang });
+      loadActiveEpisodePlayer(panel, anime, totalReleased);
+    });
+  });
+
+  const prevBtn = playerStage.querySelector('#player-prev-ep');
+  const nextBtn = playerStage.querySelector('#player-next-ep');
+  if (prevBtn) {
+    prevBtn.addEventListener('click', () => {
+      if (state.player.epNum > 1) {
+        state.player.epNum -= 1;
+        const targetRange = Math.floor((state.player.epNum - 1) / EPISODE_CHUNK_SIZE);
+        if (targetRange !== state.player.rangeIndex) {
+          state.player.rangeIndex = targetRange;
+          renderEpisodeChunk(panel, anime, totalReleased);
+        }
+        loadActiveEpisodePlayer(panel, anime, totalReleased);
+      }
+    });
+  }
+  if (nextBtn) {
+    nextBtn.addEventListener('click', () => {
+      if (state.player.epNum < totalReleased) {
+        state.player.epNum += 1;
+        const targetRange = Math.floor((state.player.epNum - 1) / EPISODE_CHUNK_SIZE);
+        if (targetRange !== state.player.rangeIndex) {
+          state.player.rangeIndex = targetRange;
+          renderEpisodeChunk(panel, anime, totalReleased);
+        }
+        loadActiveEpisodePlayer(panel, anime, totalReleased);
+      }
+    });
+  }
+}
+
+function renderEpisodeChunk(panel, anime, totalReleased) {
+  const epGrid = panel.querySelector('#stream-episode-grid');
+  const rangeSelect = panel.querySelector('#ep-range-select');
+  if (!epGrid) return;
+
+  const start = state.player.rangeIndex * EPISODE_CHUNK_SIZE + 1;
+  const end = Math.min(start + EPISODE_CHUNK_SIZE - 1, totalReleased);
+  if (rangeSelect) rangeSelect.value = String(state.player.rangeIndex);
+
+  epGrid.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  for (let ep = start; ep <= end; ep += 1) {
+    const isPlaying = ep === state.player.epNum;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `ep-btn ${isPlaying ? 'active' : ''}`;
+    btn.dataset.ep = String(ep);
+    btn.innerHTML = `<span>EP ${ep}</span><span class="ep-btn-status">${isPlaying ? 'Playing' : ''}</span>`;
+    btn.addEventListener('click', () => {
+      state.player.epNum = ep;
+      loadActiveEpisodePlayer(panel, anime, totalReleased);
+      showToast(`Now playing Episode ${ep}`, 'success');
+    });
+    frag.appendChild(btn);
+  }
+  epGrid.appendChild(frag);
+}
+
+function renderEpisodesTab(panel, anime) {
   const settings = getSettings();
   if (!settings.enableStreamLookup) {
     const notice = document.createElement('div');
     notice.className = 'stream-notice';
     notice.innerHTML = `
-      <h3>Configure a live AnimeDex Worker backend</h3>
-      <p>
-        The legacy default worker (<code>api100.anime-dex.workers.dev</code>) currently returns
-        <strong>HTTP 404 (Cloudflare error 1042)</strong> and its proxy
-        (<code>proxy.techzbots1.workers.dev</code>) returns <strong>HTTP 404</strong>.
-        AnimeVerse preserves every AnimeDex endpoint (<code>/search/</code>, <code>/anime/</code>,
-        <code>/episode/</code>, <code>/download/</code>) so you can plug in your own live worker URL anytime.
-      </p>
+      <h3>Streaming player is turned off</h3>
+      <p>Turn on episode streaming inside <strong>API &amp; Streaming Settings</strong> to watch episodes via MegaPlay / Anikoto.</p>
       <div style="margin-top: 1rem;">
-        <button type="button" class="btn btn-primary btn-sm" id="open-settings-from-ep">Open API &amp; Server Settings</button>
+        <button type="button" class="btn btn-primary btn-sm" id="open-settings-from-ep">Open Settings</button>
       </div>
     `;
     panel.appendChild(notice);
-    notice.querySelector('#open-settings-from-ep').addEventListener('click', () => {
-      openSettingsModal();
-    });
+    notice.querySelector('#open-settings-from-ep').addEventListener('click', openSettingsModal);
     return;
   }
 
-  panel.innerHTML = `<p style="color: var(--text-secondary);">Searching configured AnimeDex Worker for episodes...</p>`;
-  try {
-    const title = anime.title?.romaji || getDisplayTitle(anime);
-    const data = await searchAnimeDexEpisodes(title, state.detailsAbort?.signal);
-    if (!data.episodes?.length) {
-      renderEmptyState(panel, 'No episodes found', `Your configured AnimeDex Worker returned no episodes for "${title}".`);
-      return;
-    }
-
-    panel.innerHTML = '';
-    const playerArea = document.createElement('div');
-    playerArea.id = 'stream-player-area';
-    panel.appendChild(playerArea);
-
-    const epGrid = document.createElement('div');
-    epGrid.className = 'episode-list';
-
-    data.episodes.forEach((ep) => {
-      const epNum = Array.isArray(ep) ? ep[0] : ep.number || ep.episode;
-      const epId = Array.isArray(ep) ? ep[1] : ep.id;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ep-btn';
-      btn.textContent = `EP ${epNum}`;
-      btn.addEventListener('click', async () => {
-        epGrid.querySelectorAll('.ep-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        playerArea.innerHTML = `<p style="color: var(--text-secondary); margin-bottom: 1rem;">Loading stream servers for Episode ${escapeHtml(epNum)}...</p>`;
-        try {
-          const streamRes = await fetchAnimeDexEpisodeStream(epId, state.detailsAbort?.signal);
-          const servers = streamRes?.results?.servers || {};
-          const entries = Object.entries(servers)
-            .map(([name, url]) => [name, sanitizeUrl(url)])
-            .filter(([, url]) => Boolean(url));
-
-          if (!entries.length) {
-            playerArea.innerHTML = `<div class="stream-notice" style="margin-bottom:1rem;"><p>No playable embed URLs returned for Episode ${escapeHtml(epNum)}.</p></div>`;
-            return;
-          }
-
-          playerArea.innerHTML = `
-            <div class="trailer-wrap">
-              <iframe id="animedex-player-frame" src="${escapeHtml(entries[0][1])}" allowfullscreen sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"></iframe>
-            </div>
-            <div class="day-tabs" style="margin-bottom: 1rem;" id="stream-server-btns"></div>
-          `;
-          const btnRow = playerArea.querySelector('#stream-server-btns');
-          const frame = playerArea.querySelector('#animedex-player-frame');
-          entries.forEach(([name, url], i) => {
-            const sBtn = document.createElement('button');
-            sBtn.type = 'button';
-            sBtn.className = `tab-btn ${i === 0 ? 'active' : ''}`;
-            sBtn.textContent = name;
-            sBtn.addEventListener('click', () => {
-              btnRow.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-              sBtn.classList.add('active');
-              frame.src = url;
-            });
-            btnRow.appendChild(sBtn);
-          });
-        } catch (err) {
-          playerArea.innerHTML = `<div class="stream-notice" style="margin-bottom:1rem;"><p>Failed to load episode stream: ${escapeHtml(err.message)}</p></div>`;
-        }
-      });
-      epGrid.appendChild(btn);
-    });
-
-    panel.appendChild(epGrid);
-  } catch (err) {
+  const totalReleased = computeReleasedEpisodesCount(anime);
+  if (totalReleased <= 0) {
     renderEmptyState(
       panel,
-      'Worker request failed',
-      err.message || 'Could not reach the configured AnimeDex Worker.',
-      'Open Settings',
-      openSettingsModal
+      'Not yet released',
+      'This anime has not aired yet. Check back after the premiere date or watch the trailer in the meantime.'
     );
+    return;
   }
+
+  if (state.player.epNum > totalReleased) state.player.epNum = 1;
+  state.player.rangeIndex = Math.floor((state.player.epNum - 1) / EPISODE_CHUNK_SIZE);
+
+  panel.innerHTML = '';
+
+  const playerStage = document.createElement('div');
+  playerStage.id = 'stream-player-stage';
+  playerStage.className = 'player-stage';
+  panel.appendChild(playerStage);
+
+  const headerRow = document.createElement('div');
+  headerRow.className = 'episode-header-row';
+  const heading = document.createElement('h3');
+  heading.className = 'details-subheading';
+  heading.style.marginBottom = '0';
+  heading.textContent = `Episodes (${totalReleased})`;
+  headerRow.appendChild(heading);
+
+  if (totalReleased > EPISODE_CHUNK_SIZE) {
+    const rangeSelect = document.createElement('select');
+    rangeSelect.id = 'ep-range-select';
+    rangeSelect.className = 'ep-range-select';
+    rangeSelect.setAttribute('aria-label', 'Select episode range');
+    const chunkCount = Math.ceil(totalReleased / EPISODE_CHUNK_SIZE);
+    for (let c = 0; c < chunkCount; c += 1) {
+      const s = c * EPISODE_CHUNK_SIZE + 1;
+      const e = Math.min(s + EPISODE_CHUNK_SIZE - 1, totalReleased);
+      const opt = document.createElement('option');
+      opt.value = String(c);
+      opt.textContent = `Episodes ${s}–${e}`;
+      rangeSelect.appendChild(opt);
+    }
+    rangeSelect.addEventListener('change', () => {
+      state.player.rangeIndex = Number(rangeSelect.value) || 0;
+      renderEpisodeChunk(panel, anime, totalReleased);
+    });
+    headerRow.appendChild(rangeSelect);
+  }
+  panel.appendChild(headerRow);
+
+  const epGrid = document.createElement('div');
+  epGrid.id = 'stream-episode-grid';
+  epGrid.className = 'episode-list';
+  panel.appendChild(epGrid);
+
+  renderEpisodeChunk(panel, anime, totalReleased);
+  loadActiveEpisodePlayer(panel, anime, totalReleased);
 }
 
 /* =====================================================================
@@ -1050,6 +1239,9 @@ async function renderEpisodesTab(panel, anime) {
 function openSettingsModal() {
   const settings = getSettings();
   el.cfgAnilist.value = settings.anilistEndpoint;
+  el.cfgMegaplay.value = settings.megaplayBaseUrl;
+  el.cfgAnikoto.value = settings.anikotoBaseUrl;
+  el.cfgAudioLang.value = settings.defaultAudioLang;
   el.cfgAnimedex.value = settings.animeDexBaseUrl;
   el.cfgProxy.value = settings.animeDexProxyUrl;
   el.cfgUseProxy.checked = settings.useAnimeDexProxy;
@@ -1208,6 +1400,12 @@ function wireEvents() {
     setHealthBadge(el.healthAnilist, res.ok ? 'ok' : 'err', res.message);
   });
 
+  el.testMegaplayBtn.addEventListener('click', async () => {
+    setHealthBadge(el.healthMegaplay, '', 'Checking...');
+    const res = await testMegaPlayHealth(el.cfgMegaplay.value.trim());
+    setHealthBadge(el.healthMegaplay, res.ok ? 'ok' : 'err', res.message);
+  });
+
   el.testAnimedexBtn.addEventListener('click', async () => {
     setHealthBadge(el.healthAnimedex, '', 'Checking...');
     const res = await testAnimeDexHealth(
@@ -1221,24 +1419,33 @@ function wireEvents() {
   el.resetSettingsBtn.addEventListener('click', () => {
     const defaults = resetSettings();
     el.cfgAnilist.value = defaults.anilistEndpoint;
+    el.cfgMegaplay.value = defaults.megaplayBaseUrl;
+    el.cfgAnikoto.value = defaults.anikotoBaseUrl;
+    el.cfgAudioLang.value = defaults.defaultAudioLang;
     el.cfgAnimedex.value = defaults.animeDexBaseUrl;
     el.cfgProxy.value = defaults.animeDexProxyUrl;
     el.cfgUseProxy.checked = defaults.useAnimeDexProxy;
     el.cfgEnableStream.checked = defaults.enableStreamLookup;
+    state.player.lang = defaults.defaultAudioLang;
     setHealthBadge(el.healthAnilist, '', 'Defaults restored');
+    setHealthBadge(el.healthMegaplay, '', 'Defaults restored');
     setHealthBadge(el.healthAnimedex, '', 'Defaults restored');
     showToast('Restored default endpoint settings');
   });
 
   el.settingsForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    saveSettings({
+    const saved = saveSettings({
       anilistEndpoint: el.cfgAnilist.value,
+      megaplayBaseUrl: el.cfgMegaplay.value,
+      anikotoBaseUrl: el.cfgAnikoto.value,
+      defaultAudioLang: el.cfgAudioLang.value,
       animeDexBaseUrl: el.cfgAnimedex.value,
       animeDexProxyUrl: el.cfgProxy.value,
       useAnimeDexProxy: el.cfgUseProxy.checked,
       enableStreamLookup: el.cfgEnableStream.checked,
     });
+    state.player.lang = saved.defaultAudioLang;
     clearApiCache();
     showToast('Settings saved', 'success');
     closeSettingsModal();
