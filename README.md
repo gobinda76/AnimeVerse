@@ -2,7 +2,7 @@
 
 **AnimeVerse** is a responsive anime discovery, streaming, airing-schedule, and watchlist web app built with semantic HTML5, Vanilla CSS, and modular ES JavaScript.
 
-Live site: **https://gobindasardar702.github.io/AnimeVerse/**
+Live site: **https://gobinda76.github.io/AnimeVerse/**
 
 ## Features
 
